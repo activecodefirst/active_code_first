@@ -1,0 +1,207 @@
+@startuml ActiveCodeFirst Architecture
+
+!define CORE_COLOR #E1F5FE
+!define ADAPTER_COLOR #FFF9C4
+!define MODEL_COLOR #F3E5F5
+!define TYPE_COLOR #E8F5E9
+
+package "ActiveCodeFirst Core" <<Rectangle>> {
+  
+  package "Configuration" CORE_COLOR {
+    class Configuration {
+      +default_adapter: Symbol
+      +adapter_options: Hash
+      +migrations_path: String
+      +auto_migrate: Boolean
+      +logger: Logger
+      --
+      +adapter_options_for(name): Hash
+      +log(message, level): void
+    }
+  }
+  
+  package "Types" TYPE_COLOR {
+    abstract class "Types::Base" {
+      +options: Hash
+      --
+      +validate(value): Boolean
+      +serialize(value): Object
+      +deserialize(value): Object
+      +default(): Object
+      +required?(): Boolean
+    }
+    
+    class "Types::String" {
+      +validate(value): Boolean
+      +serialize(value): String
+      +deserialize(value): String
+    }
+    
+    class "Types::Integer" {
+      +validate(value): Boolean
+      +serialize(value): Integer
+      +deserialize(value): Integer
+    }
+    
+    class "Types::Boolean" {
+      +validate(value): Boolean
+      +serialize(value): Boolean
+      +deserialize(value): Boolean
+    }
+    
+    class "Types::Time" {
+      +validate(value): Boolean
+      +serialize(value): String
+      +deserialize(value): Time
+    }
+    
+    class "Types::Registry" {
+      +{static} register(name, type_class): void
+      +{static} lookup(name): Class
+      +{static} registered?(name): Boolean
+    }
+    
+    "Types::Base" <|-- "Types::String"
+    "Types::Base" <|-- "Types::Integer"
+    "Types::Base" <|-- "Types::Boolean"
+    "Types::Base" <|-- "Types::Time"
+    "Types::Registry" ..> "Types::Base" : manages
+  }
+  
+  package "Adapter" ADAPTER_COLOR {
+    abstract class "Adapter::Base" {
+      +options: Hash
+      --
+      +create_table(model_class): void
+      +drop_table(model_class): void
+      +table_exists?(model_class): Boolean
+      +add_column(model_class, name, type, **options): void
+      +remove_column(model_class, name): void
+      +change_column(model_class, name, type, **options): void
+      +add_index(model_class, columns, **options): void
+      +remove_index(model_class, columns): void
+      +map_type(type): Symbol
+      +as_json(): Hash
+      +{static} from_json(data): Base
+    }
+    
+    class "Adapter::Registry" {
+      +{static} register(name, adapter_class): void
+      +{static} lookup(name): Class
+      +{static} registered?(name): Boolean
+      +{static} create(name, **options): Base
+    }
+    
+    "Adapter::Registry" ..> "Adapter::Base" : manages
+  }
+  
+  package "Model" MODEL_COLOR {
+    class "Model::Attributes" {
+      +{static} attribute(name, type, **options): void
+      +{static} attributes_schema(): Hash
+    }
+    
+    class "Model::Indices" {
+      +{static} index(name, columns, **options): void
+      +{static} indices_schema(): Hash
+      +{static} attribute_indices(): Array
+      +{static} all_indices(): Array
+    }
+    
+    class "Model::Validations" {
+      +{static} validates(attribute, **rules): void
+      +{static} validations_schema(): Hash
+      +valid?(): Boolean
+      +errors(): Array
+      +validate!(): void
+    }
+    
+    class "Model" {
+      +{static} adapter(name): Symbol
+      +{static} get_adapter(): Adapter::Base
+      +{static} table_name(): String
+      +initialize(**attributes): void
+      +attributes(): Hash
+      +to_h(): Hash
+      +as_json(): Hash
+    }
+    
+    "Model" ..> "Model::Attributes" : includes
+    "Model" ..> "Model::Indices" : includes
+    "Model" ..> "Model::Validations" : includes
+    "Model::Attributes" ..> "Types::Registry" : uses
+  }
+  
+  package "Migration" {
+    abstract class "Migration::Base" {
+      +adapter: Adapter::Base
+      --
+      +up(): void
+      +down(): void
+      +create_table(model_class): void
+      +drop_table(model_class): void
+      +add_column(model_class, name, type, **options): void
+      +remove_column(model_class, name): void
+      +add_index(model_class, columns, **options): void
+      +remove_index(model_class, columns): void
+    }
+    
+    class "Migration::Runner" {
+      +migrations_path: String
+      +adapter: Adapter::Base
+      --
+      +migrate(): void
+      +rollback(steps): void
+      +pending_migrations(): Array
+      +completed_migrations(): Array
+      +all_migrations(): Array
+    }
+    
+    "Migration::Base" ..> "Adapter::Base" : uses
+    "Migration::Runner" ..> "Migration::Base" : executes
+  }
+  
+  Configuration ..> "Adapter::Registry" : configures
+  "Model" ..> "Adapter::Registry" : uses
+}
+
+package "Plugin Adapters" <<Cloud>> {
+  class "ActiveRecordAdapter" {
+    +create_table(model_class): void
+    +add_index(model_class, columns, **options): void
+    +map_type(type): Symbol
+  }
+  
+  class "SequelAdapter" {
+    +create_table(model_class): void
+    +add_index(model_class, columns, **options): void
+    +map_type(type): Symbol
+  }
+  
+  class "DataMapperAdapter" {
+    +create_table(model_class): void
+    +add_index(model_class, columns, **options): void
+    +map_type(type): Symbol
+  }
+  
+  "Adapter::Base" <|.. "ActiveRecordAdapter"
+  "Adapter::Base" <|.. "SequelAdapter"
+  "Adapter::Base" <|.. "DataMapperAdapter"
+}
+
+note right of "ActiveRecordAdapter"
+  Implemented in separate gem:
+  active_code_first-activerecord
+end note
+
+note right of "SequelAdapter"
+  Implemented in separate gem:
+  active_code_first-sequel
+end note
+
+note right of "DataMapperAdapter"
+  Implemented in separate gem:
+  active_code_first-data_mapper
+end note
+
+@enduml
